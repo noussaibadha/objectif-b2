@@ -382,7 +382,7 @@ $("oFix").addEventListener("click",async()=>{
     c3.querySelector("button").addEventListener("click",()=>speak(r.model||"",0.9));
     o.append(c1,c2,c3);$("oMsg").textContent="";
     if(innerWidth<860)c1.scrollIntoView({behavior:"smooth"});
-  }catch(e){$("oMsg").textContent=e&&e.code==="daily_limit"?"Limite de corrections atteinte pour aujourd'hui, reviens demain.":e&&e.code==="rate_limited"?"Trop de demandes, réessaie dans une minute.":e&&e.code==="not_granted"?"Accès à Claude refusé.":"La correction a échoué, réessaie."}
+  }catch(e){$("oMsg").textContent=e&&e.code==="daily_limit"?"Limite de corrections atteinte pour aujourd'hui, reviens demain.":e&&e.code==="rate_limited"?(e.error||"Trop de demandes, réessaie dans une minute."):e&&e.code==="not_granted"?"Accès à Claude refusé.":"La correction a échoué, réessaie."}
   $("oFix").disabled=false;
 });
 
@@ -394,7 +394,7 @@ $("qMore").addEventListener("click",async()=>{
     const r=await sample.json({kind:"gen",tense:TENSES[k].n,examples:ex});
     const add=(Array.isArray(r)?r:[]).filter(x=>x&&typeof x.s==="string"&&x.s.includes("___")&&typeof x.a==="string").map(x=>({s:x.s,a:x.a,why:String(x.why||"")}));
     S.extra[k]=(S.extra[k]||[]).concat(add).slice(-80);save();cur=k;$("qGenMsg").textContent=add.length+" nouvelles phrases ajoutées.";newQ();
-  }catch(e){$("qGenMsg").textContent=e&&e.code==="daily_limit"?"Limite du jour atteinte, reviens demain.":"La génération a échoué, réessaie."}
+  }catch(e){$("qGenMsg").textContent=e&&e.code==="daily_limit"?"Limite du jour atteinte, reviens demain.":e&&e.code==="rate_limited"&&e.error?e.error:"La génération a échoué, réessaie."}
   $("qMore").disabled=false;
 });
 
@@ -430,7 +430,7 @@ function all(){head();route()}
 
 /* ---------- capacités (remplacent window.claude) ---------- */
 /* Correction de l'oral et génération d'exos : route /api/claude (prompts côté serveur) */
-const sample={json:body=>fetch("/api/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({profileId:PID},body))}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw {code:j.code||"error"};return j.result})};
+const sample={json:body=>fetch("/api/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({profileId:PID},body))}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw {code:j.code||"error",error:j.error};return j.result})};
 /* Voix : speechSynthesis du navigateur (fallback déjà présent dans speak()) */
 if(!("speechSynthesis" in window))$("dNoVoice").classList.remove("hidden");
 /* Micro : Web Speech API, même interface que l'ancien claude.use("dictation") */

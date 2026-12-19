@@ -1,15 +1,16 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import { redis, K, json, getProfile } from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MODEL = "claude-sonnet-5-5";
+/* Flash stable de l'offre gratuite (doc Gemini, décembre 2026). Modifiable via GEMINI_MODEL. */
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const PER_PROFILE_PER_DAY = 30;
 const TOTAL_PER_DAY = 80;
 
-let anthropic: Anthropic | null = null;
-const client = () => (anthropic ??= new Anthropic());
+let gemini: GoogleGenAI | null = null;
+const client = () => (gemini ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }));
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -98,20 +99,20 @@ export async function POST(req: Request) {
   const quota = await takeQuota(profileId);
   if (quota !== "ok") return json({ code: "daily_limit", scope: quota }, 429);
 
+  if (!process.env.GEMINI_API_KEY) {
+    await refundQuota(profileId);
+    console.error("GEMINI_API_KEY manquante");
+    return json({ code: "server_error" }, 500);
+  }
+
   try {
-    const response = await client().beta.messages.create({
+    const response = await client().models.generateContent({
       model: MODEL,
-      max_tokens: 16000,
-      output_config: { effort: "medium" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      messages: [{ role: "user", content: prompt }],
+      contents: prompt,
+      config: { responseMimeType: "application/json" },
     });
-    if (response.stop_reason === "refusal") return json({ code: "refused" }, 502);
-    const text = response.content
-      .map((b) => (b.type === "text" ? b.text : ""))
-      .join("")
-      .trim();
+    if (response.promptFeedback?.blockReason) return json({ code: "refused" }, 502);
+    const text = (response.text ?? "").trim();
     let result: unknown;
     try {
       result = parseJSON(text);
@@ -121,13 +122,15 @@ export async function POST(req: Request) {
     return json({ result });
   } catch (error) {
     await refundQuota(profileId);
-    if (error instanceof Anthropic.RateLimitError) return json({ code: "rate_limited" }, 429);
-    if (error instanceof Anthropic.AuthenticationError) {
-      console.error("ANTHROPIC_API_KEY invalide ou manquante");
-      return json({ code: "server_error" }, 500);
-    }
-    if (error instanceof Anthropic.APIError) {
-      console.error(`Anthropic API error ${error.status}:`, error.message);
+    if (error instanceof ApiError) {
+      if (error.status === 429) {
+        return json({ code: "rate_limited", error: "Limite gratuite atteinte, réessaie dans une minute" }, 429);
+      }
+      if (error.status === 400 || error.status === 401 || error.status === 403) {
+        console.error(`Gemini ${error.status} (clé GEMINI_API_KEY ou modèle ${MODEL} à vérifier):`, error.message);
+        return json({ code: "server_error" }, 500);
+      }
+      console.error(`Gemini API error ${error.status}:`, error.message);
       return json({ code: "server_error" }, 502);
     }
     console.error(error);
