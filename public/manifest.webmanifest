@@ -1,0 +1,17 @@
+{
+  "name": "Objectif B2",
+  "short_name": "Objectif B2",
+  "description": "Plan intensif de 10 semaines pour passer au B2 en anglais, à deux.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#1d1033",
+  "background_color": "#1d1033",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
